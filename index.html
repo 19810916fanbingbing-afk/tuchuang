@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>免登录图床 - 生成直链</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    background: #f5f5f9;
+    min-height: 100vh;
+    padding: 16px;
+    color: #222;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .container {
+    width: 100%;
+    max-width: 640px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+    padding: 28px 22px;
+  }
+  h1 {
+    font-size: 20px;
+    text-align: center;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    text-align: center;
+    color: #999;
+    font-size: 13px;
+    margin-bottom: 24px;
+  }
+
+  .upload-area {
+    border: 2px dashed #d8d8e8;
+    border-radius: 14px;
+    padding: 56px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: #fafafc;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .upload-area:active,
+  .upload-area.drag-over {
+    border-color: #6366f1;
+    background: #eef0ff;
+  }
+  .upload-icon {
+    font-size: 44px;
+    margin-bottom: 12px;
+  }
+  .upload-tip {
+    color: #555;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .upload-tip small {
+    display: block;
+    margin-top: 6px;
+    color: #aaa;
+    font-size: 12px;
+    font-weight: normal;
+  }
+  #fileInput { display: none; }
+
+  .preview-box {
+    margin-top: 20px;
+    display: none;
+  }
+  .preview-box img {
+    width: 100%;
+    max-height: 300px;
+    object-fit: contain;
+    border-radius: 12px;
+    background: #f0f0f5;
+  }
+
+  .result-box {
+    margin-top: 20px;
+    display: none;
+  }
+  .result-label {
+    font-size: 14px;
+    color: #444;
+    margin-bottom: 8px;
+    font-weight: 500;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .result-label .line-tag {
+    font-size: 12px;
+    color: #6366f1;
+    background: #eef0ff;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-weight: normal;
+  }
+  .link-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .link-row input {
+    flex: 1;
+    padding: 0 12px;
+    height: 44px;
+    border: 1px solid #e2e2ec;
+    border-radius: 10px;
+    font-size: 16px;
+    background: #fafafc;
+    outline: none;
+    min-width: 0;
+  }
+  .link-row input:focus {
+    border-color: #6366f1;
+    background: #fff;
+  }
+  .copy-btn {
+    padding: 0 18px;
+    height: 44px;
+    border: none;
+    border-radius: 10px;
+    background: #6366f1;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s;
+  }
+  .copy-btn:active { background: #4f46e5; }
+  .copy-btn.copied { background: #10b981; }
+
+  .status {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 14px;
+    color: #888;
+    min-height: 20px;
+    line-height: 1.5;
+  }
+  .status.error { color: #ef4444; }
+  .status.success { color: #10b981; }
+  .status.warn { color: #f59e0b; }
+
+  .loading {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid #e0e0e8;
+    border-top-color: #6366f1;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 380px) {
+    .container { padding: 22px 16px; }
+    .upload-area { padding: 44px 16px; min-height: 180px; }
+    h1 { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <h1>🖼️ 免登录图床工具</h1>
+    <p class="subtitle">点击/拖拽/粘贴上传 · 多线路自动重试</p>
+
+    <div class="upload-area" id="uploadArea">
+      <div class="upload-icon">📤</div>
+      <div class="upload-tip">
+        点击或拖拽图片上传
+        <small>支持 JPG / PNG / GIF / WebP</small>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*">
+
+    <div class="preview-box" id="previewBox">
+      <img id="previewImg" alt="预览">
+    </div>
+
+    <div class="result-box" id="resultBox">
+      <div class="result-label">
+        <span>图片直链</span>
+        <span class="line-tag" id="lineTag">线路1</span>
+      </div>
+      <div class="link-row">
+        <input type="text" id="imageUrl" readonly>
+        <button class="copy-btn" id="copyBtn">复制</button>
+      </div>
+    </div>
+
+    <div class="status" id="status"></div>
+  </div>
+
+<script>
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput = document.getElementById('fileInput');
+  const previewBox = document.getElementById('previewBox');
+  const previewImg = document.getElementById('previewImg');
+  const resultBox = document.getElementById('resultBox');
+  const imageUrlInput = document.getElementById('imageUrl');
+  const copyBtn = document.getElementById('copyBtn');
+  const statusEl = document.getElementById('status');
+  const lineTag = document.getElementById('lineTag');
+
+  // 超时时间（毫秒）
+  const TIMEOUT = 8000;
+
+  // 上传线路配置
+  const uploadLines = [
+    {
+      name: '线路1',
+      type: 'online',
+      upload: async (file) => {
+        const formData = new FormData();
+        formData.append('reqtype', 'fileupload');
+        formData.append('fileToUpload', file);
+        const res = await fetch('https://catbox.moe/user/api.php', {
+          method: 'POST',
+          body: formData,
+          signal: AbortSignal.timeout(TIMEOUT)
+        });
+        const url = await res.text();
+        if (!url.startsWith('http')) throw new Error('接口返回异常');
+        return url;
+      }
+    },
+    {
+      name: '线路2',
+      type: 'online',
+      upload: async (file) => {
+        const formData = new FormData();
+        formData.append('smfile', file);
+        const proxyUrl = 'https://corsproxy.io/?' + encodeURIComponent('https://sm.ms/api/v2/upload');
+        const res = await fetch(proxyUrl, {
+          method: 'POST',
+          body: formData,
+          signal: AbortSignal.timeout(TIMEOUT)
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || '上传失败');
+        return data.data.url;
+      }
+    },
+    {
+      name: '本地兜底',
+      type: 'local',
+      upload: async (file) => {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = e => resolve(e.target.result);
+          reader.readAsDataURL(file);
+        });
+      }
+    }
+  ];
+
+  // 点击上传
+  uploadArea.addEventListener('click', () => fileInput.click());
+
+  // 拖拽上传
+  uploadArea.addEventListener('dragover', e => {
+    e.preventDefault();
+    uploadArea.classList.add('drag-over');
+  });
+  uploadArea.addEventListener('dragleave', () => {
+    uploadArea.classList.remove('drag-over');
+  });
+  uploadArea.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadArea.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) handleFile(file);
+  });
+
+  // 粘贴上传
+  document.addEventListener('paste', e => {
+    const items = e.clipboardData.items;
+    for (let item of items) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        handleFile(file);
+        break;
+      }
+    }
+  });
+
+  fileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (file) handleFile(file);
+  });
+
+  function handleFile(file) {
+    // 本地预览
+    const reader = new FileReader();
+    reader.onload = e => {
+      previewImg.src = e.target.result;
+      previewBox.style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+
+    // 多线路依次上传
+    startUpload(file);
+  }
+
+  async function startUpload(file) {
+    statusEl.className = 'status';
+    resultBox.style.display = 'none';
+
+    for (let i = 0; i < uploadLines.length; i++) {
+      const line = uploadLines[i];
+      statusEl.innerHTML = `<span class="loading"></span>正在使用${line.name}上传...`;
+      lineTag.textContent = line.name;
+
+      try {
+        const url = await line.upload(file);
+        imageUrlInput.value = url;
+        resultBox.style.display = 'block';
+        
+        if (line.type === 'local') {
+          statusEl.className = 'status warn';
+          statusEl.textContent = '⚠️ 在线线路均失败，已生成本地Base64链接（仅本地可用）';
+        } else {
+          statusEl.className = 'status success';
+          statusEl.textContent = `✅ 上传成功（${line.name}）`;
+        }
+        return;
+      } catch (err) {
+        // 继续下一条线路
+        console.log(`${line.name}失败：`, err);
+      }
+    }
+
+    statusEl.className = 'status error';
+    statusEl.textContent = '❌ 所有线路均失败，请检查网络';
+  }
+
+  // 复制链接
+  copyBtn.addEventListener('click', () => {
+    const url = imageUrlInput.value;
+    if (!url) return;
+    
+    navigator.clipboard.writeText(url).then(() => {
+      copyBtn.classList.add('copied');
+      copyBtn.textContent = '已复制';
+      setTimeout(() => {
+        copyBtn.classList.remove('copied');
+        copyBtn.textContent = '复制';
+      }, 1500);
+    }).catch(() => {
+      imageUrlInput.select();
+      document.execCommand('copy');
+      copyBtn.classList.add('copied');
+      copyBtn.textContent = '已复制';
+      setTimeout(() => {
+        copyBtn.classList.remove('copied');
+        copyBtn.textContent = '复制';
+      }, 1500);
+    });
+  });
+</script>
+</body>
+</html>
